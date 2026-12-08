@@ -13,8 +13,11 @@
 	},
 	"license": "${license}",
 	"icon": "assets/ticksync/icon.png",
-	"environment": "client",
+	"environment": "*",
 	"entrypoints": {
+		"main": [
+			"loggamja.sync.server.TickSyncServer"
+		],
 		"client": [
           "loggamja.sync.TickSyncMain"
 		]

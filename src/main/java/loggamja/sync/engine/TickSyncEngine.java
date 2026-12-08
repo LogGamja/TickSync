@@ -1,0 +1,200 @@
+package loggamja.sync.engine;
+
+import loggamja.sync.TickSyncConfig;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+// 클라와 서버가 공유하는 판단·보정 로직
+public class TickSyncEngine {
+    public static final int SAMPLING_RANGE = 55;
+    private static final int TICK_BUFFER_SIZE = 10;
+
+    private static final int MIN_SYNC_SAMPLES = 5;
+    private static final int SAMPLE_LIFETIME = 10_000;
+
+    private static final int SPIKE_THRESHOLD = 35;
+    private static final int RARE_SPIKE_INTERVAL = 2_000;
+
+    private static final int UNSTABLE_RANGE = 25; // 이보다 불안정하면 보정하지 않음
+
+    private static final int MIN_SYNC_FPS = 40;
+    private static final int DEFAULT_MARGIN = 10;
+    private static final int SYNC_COOLDOWN = 1000;
+
+    private static final int SYNC_THRESHOLD_OFFSET = 4;
+
+    public final AutoMarginEngine autoMarginEngine = new AutoMarginEngine();
+    private final List<Integer> packetDelayBuffer = new ArrayList<>();
+    private final List<Long> packetDelayTimestampBuffer = new ArrayList<>();
+
+    private final boolean isServer;
+
+    // updateState에 의해 변하는 상태
+    private float frameDuration;
+    private float serverTickRate = 20;
+    private boolean isTickRateSyncable;
+
+    private long lastSyncTime = System.currentTimeMillis() + 4000; // 접속 직후 5초 쿨타임
+    private long lastSpikeTime;
+    private long lastPreviousSpikeTime;
+
+    public TickSyncEngine() {
+        this(false);
+    }
+    public TickSyncEngine(boolean isServer) {
+        this.isServer = isServer;
+    }
+
+    public void updateState(float frameDuration, float serverTickRate, boolean isTickRateSyncable) {
+        if (serverTickRate != this.serverTickRate) {
+            clearTickDeltaBuffer();
+            lastSyncTime = Math.max(lastSyncTime, System.currentTimeMillis());
+        }
+        this.frameDuration = frameDuration;
+        this.serverTickRate = serverTickRate;
+        this.isTickRateSyncable = isTickRateSyncable;
+    }
+
+    public Integer getSyncTerm() {
+        removeExpiredSamples();
+
+        if (!TickSyncConfig.INSTANCE.isTickSyncOn || !canSync() || System.currentTimeMillis() - lastSyncTime <= SYNC_COOLDOWN) return null;
+
+        if (isWeirdSyncOccurred()) return isRareSpike() ? null : getWeirdSyncTerm();
+        if (isTickSyncRequired()) {
+            final int term = getMatchSyncTerm();
+            if (term != 0) return term;
+        }
+        return null;
+    }
+    private void removeExpiredSamples() {
+        final long now = System.currentTimeMillis();
+
+        while (!packetDelayTimestampBuffer.isEmpty() && now - packetDelayTimestampBuffer.getFirst() > SAMPLE_LIFETIME) {
+            packetDelayBuffer.removeFirst();
+            packetDelayTimestampBuffer.removeFirst();
+        }
+    }
+
+    public boolean canSync() {
+        if (!isTickRateSyncable) return false;
+        if (frameDuration <= 0 || 1000f / frameDuration <= MIN_SYNC_FPS) return false;
+
+        return !TickSyncConfig.INSTANCE.useAutoMargin || autoMarginEngine.getInstantRange() < getUnstableRange();
+    }
+
+    private float getUnstableRange() {
+        final int toleranceFrames = isServer ? 2 : 0; // Pong이 프레임에 양자화되는 것을 고려
+        return Math.max(applyRatio(UNSTABLE_RANGE), frameDuration * toleranceFrames + SYNC_THRESHOLD_OFFSET);
+    }
+
+    private boolean isWeirdSyncOccurred() {
+        if (packetDelayBuffer.size() < TICK_BUFFER_SIZE) return false;
+
+        final int range = Collections.max(packetDelayBuffer) - Collections.min(packetDelayBuffer);
+        return range > applyRatio(SPIKE_THRESHOLD);
+    }
+    private boolean isRareSpike() {
+        final List<Integer> sorted = new ArrayList<>(packetDelayBuffer);
+        Collections.sort(sorted);
+        final int median = sorted.get(sorted.size() / 2);
+
+        return lastSpikeTime - lastPreviousSpikeTime > RARE_SPIKE_INTERVAL
+                && median >= applyRatio(getPacketMargin()) / 2 && median <= applyRatio(SPIKE_THRESHOLD);
+    }
+    private int getWeirdSyncTerm() {
+        final float min = Math.min(getPacketMargin() / 2, Collections.min(packetDelayBuffer));
+        return quantizeToFrame(applyRatio(getPacketMargin() - min));
+    }
+    public int getPacketMargin() {
+        return TickSyncConfig.INSTANCE.useAutoMargin ? autoMarginEngine.getMargin() : DEFAULT_MARGIN;
+    }
+
+    private boolean isTickSyncRequired() {
+        return packetDelayBuffer.size() >= MIN_SYNC_SAMPLES && getThreshold() < getMeanDelay();
+    }
+    public int getThreshold() {
+        int threshold = (int)applyRatio(getPacketMargin()) + SYNC_THRESHOLD_OFFSET;
+
+        if (threshold < frameDuration) {
+            threshold = (int)(frameDuration * 1.5f);
+        }
+        // 보정이 실제로 맞추는 지점보다 여유 있게 설정
+        return Math.max(threshold, getSyncTarget() + SYNC_THRESHOLD_OFFSET);
+    }
+    private int getMatchSyncTerm() {
+        final int term = Math.floorMod(getSyncTarget() - getMeanDelay(), getTickDuration());
+
+        // 기본 모드는 가속 없이 항상 늦추기
+        if (TickSyncConfig.INSTANCE.useFastSync && term > getTickDuration() / 2) return term - getTickDuration();
+        return term;
+    }
+    private int getSyncTarget() {
+        return quantizeToFrame(applyRatio(getPacketMargin() + getMatchSyncOffset()));
+    }
+    private int quantizeToFrame(float margin) {
+        if (margin < frameDuration) return (int)frameDuration;
+        if (TickSyncConfig.INSTANCE.useAutoMargin) return (int)(Math.floor(margin / frameDuration) * frameDuration);
+        else return (int)(Math.round(margin / frameDuration) * frameDuration);
+    }
+    private int getMatchSyncOffset() {
+        if (!TickSyncConfig.INSTANCE.useAutoMargin) return 0;
+
+        // 240fps 초과, 120fps 초과의 프레임 길이
+        if (frameDuration < 1000f / 240) return 0;
+        if (frameDuration < 1000f / 120) return 1;
+        return 2;
+    }
+
+    public void onAfterShift() {
+        lastSyncTime = System.currentTimeMillis();
+
+        clearTickDeltaBuffer();
+        addToTickDeltaBuffer(getPacketMargin());
+    }
+
+    public void addToTickDeltaBuffer(int newDelta) {
+        packetDelayBuffer.add(newDelta);
+        packetDelayTimestampBuffer.add(System.currentTimeMillis());
+
+        if (packetDelayBuffer.size() > TICK_BUFFER_SIZE) {
+            packetDelayBuffer.removeFirst();
+            packetDelayTimestampBuffer.removeFirst();
+        }
+        // 크게 튄 최근 두 번의 시간 저장
+        if (newDelta > applyRatio(SPIKE_THRESHOLD)) {
+            lastPreviousSpikeTime = lastSpikeTime;
+            lastSpikeTime = System.currentTimeMillis();
+        }
+    }
+    private void clearTickDeltaBuffer() {
+        packetDelayBuffer.clear();
+        packetDelayTimestampBuffer.clear();
+    }
+    public List<Integer> getDelays() {
+        return packetDelayBuffer;
+    }
+    public int getMeanDelay() {
+        final int size = packetDelayBuffer.size();
+        if (size == 0) return 10;
+
+        int sum = 0;
+        for (int v : packetDelayBuffer) {
+            sum += v;
+        }
+        return sum / size;
+    }
+
+    public void reset() {
+        clearTickDeltaBuffer();
+        lastSpikeTime = 0;
+        lastPreviousSpikeTime = 0;
+        autoMarginEngine.reset();
+        lastSyncTime = System.currentTimeMillis() + 4000;
+    }
+
+    public int getTickDuration() { return (int)(1000 / serverTickRate); }
+    public float applyRatio(float x) { return x * 20 / serverTickRate; }
+}

@@ -1,7 +1,7 @@
 package loggamja.sync.mixin;
 
 import loggamja.sync.TickSyncHUDManager;
-import loggamja.sync.TickSyncMain;
+import loggamja.sync.engine.TickSyncEngine;
 import loggamja.sync.TickSyncConfig;
 import net.minecraft.client.Minecraft;
 //? if >=26.1 {
@@ -82,7 +82,7 @@ public abstract class InGameHudMixin {
 
         // histogram by towercrain
         var histogramHeight = space + term * 2;
-        var histogramSize = TickSyncMain.SAMPLING_RANGE;
+        var histogramSize = TickSyncEngine.SAMPLING_RANGE;
         int x2 = minecraft.getWindow().getGuiScaledWidth() - space;
         x2 -= histogramSize;
 

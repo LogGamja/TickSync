@@ -3,6 +3,10 @@
 	"package": "loggamja.sync.mixin",
 	"compatibilityLevel": "JAVA_21",
 
+	"mixins": [
+		"ServerCommonPacketListenerMixin",
+		"ServerGamePacketListenerMixin"
+	],
 	"client": [
 		"ClientPlayNetworkHandlerMixin",
 		"MinecraftClientMixin",

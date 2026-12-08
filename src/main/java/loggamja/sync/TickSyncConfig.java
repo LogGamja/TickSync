@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.InstanceCreator;
 import com.google.gson.JsonParseException;
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileReader;
@@ -12,6 +14,8 @@ import java.io.FileWriter;
 import java.io.IOException;
 
 public class TickSyncConfig {
+    // 서버에서도 읽히므로 클라이언트 클래스가 있는 TickSyncMain.LOGGER 대신 별도 로거 사용
+    private static final Logger LOGGER = LoggerFactory.getLogger(TickSyncMain.MOD_ID);
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
             .registerTypeAdapter(TickSyncConfig.class, (InstanceCreator<TickSyncConfig>) type -> new TickSyncConfig())
@@ -36,9 +40,9 @@ public class TickSyncConfig {
                 INSTANCE = loaded;
             }
         } catch (IOException e) {
-            TickSyncMain.LOGGER.error("Failed to load config", e);
+            LOGGER.error("Failed to load config", e);
         } catch (JsonParseException e) {
-            TickSyncMain.LOGGER.error("Config file is malformed, falling back to defaults", e);
+            LOGGER.error("Config file is malformed, falling back to defaults", e);
             INSTANCE = new TickSyncConfig();
         }
     }
@@ -46,7 +50,7 @@ public class TickSyncConfig {
         try (FileWriter writer = new FileWriter(CONFIG_FILE)) {
             GSON.toJson(this, writer);
         } catch (IOException e) {
-            TickSyncMain.LOGGER.error("Failed to save config", e);
+            LOGGER.error("Failed to save config", e);
         }
     }
 }

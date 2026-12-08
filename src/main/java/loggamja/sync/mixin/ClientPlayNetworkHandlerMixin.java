@@ -18,7 +18,6 @@ public class ClientPlayNetworkHandlerMixin {
 
     @Inject(method = "handleTickingState", at = @At("HEAD"))
     private void ticksync$onUpdateTickRate(ClientboundTickingStatePacket packet, CallbackInfo ci) {
-        TickSyncMain.INSTANCE.serverTPS = packet.tickRate();
-        TickSyncMain.INSTANCE.clientTPS = Math.min(20, packet.tickRate());
+        TickSyncMain.INSTANCE.onTickRatePacket(packet.tickRate());
     }
 }

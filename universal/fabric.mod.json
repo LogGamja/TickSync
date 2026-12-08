@@ -13,7 +13,7 @@
 	},
 	"license": "${license}",
 	"icon": "assets/ticksync/icon.png",
-	"environment": "client",
+	"environment": "*",
 	"jars": [
 		${jars}
 	],
