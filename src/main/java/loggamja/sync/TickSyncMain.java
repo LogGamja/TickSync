@@ -46,6 +46,7 @@ public class TickSyncMain implements ClientModInitializer {
 
     static final int OUTLIER_LIMIT = 8;
     static final int SYNC_THRESHOLD_OFFSET = 4;
+    static final int SPIKE_THRESHOLD = 35;
 
     public static final int SAMPLING_RANGE = 55;
 
@@ -189,8 +190,8 @@ public class TickSyncMain implements ClientModInitializer {
             packetDelayBuffer.removeFirst();
             packetDelayTimestampBuffer.removeFirst();
         }
-        // 35ms를 넘긴 최근 두 번의 시각을 기억함
-        if (newDelta > applyRatio(35)) {
+        // 크게 튄 최근 두 번의 시각을 기억함
+        if (newDelta > applyRatio(SPIKE_THRESHOLD)) {
             lastPreviousSpikeTime = lastSpikeTime;
             lastSpikeTime = System.currentTimeMillis();
         }
@@ -257,7 +258,7 @@ public class TickSyncMain implements ClientModInitializer {
         if (packetDelayBuffer.isEmpty()) return false;
 
         final int range = calculateRange(packetDelayBuffer, TICK_BUFFER_SIZE);
-        return (packetDelayBuffer.size() >= TICK_BUFFER_SIZE) && range > (applyRatio(35));
+        return (packetDelayBuffer.size() >= TICK_BUFFER_SIZE) && range > (applyRatio(SPIKE_THRESHOLD));
     }
     // 직전에 튄 때와 2초 넘게 떨어져 있고 중앙값이 안전 구간이면 무시
     boolean isRareSpike() {
@@ -266,7 +267,7 @@ public class TickSyncMain implements ClientModInitializer {
         final int median = sorted.get(sorted.size() / 2);
 
         return lastSpikeTime - lastPreviousSpikeTime > 2000
-                && median >= applyRatio(getPacketMargin()) / 2 && median <= applyRatio(35);
+                && median >= applyRatio(getPacketMargin()) / 2 && median <= applyRatio(SPIKE_THRESHOLD);
     }
     void fixWeirdSync() {
         if (packetDelayBuffer.isEmpty()) return;
