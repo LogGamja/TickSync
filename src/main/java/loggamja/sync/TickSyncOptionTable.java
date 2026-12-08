@@ -29,13 +29,6 @@ public final class TickSyncOptionTable {
                     v -> TickSyncConfig.INSTANCE.useAutoMargin = v != 0
             ),
             new ToggleDef(
-                    "netty_criteria",
-                    new String[]{"ticksync.option.netty_criteria.render", "ticksync.option.netty_criteria.netty"},
-                    "ticksync.tooltip.netty_criteria",
-                    () -> TickSyncConfig.INSTANCE.useNettyCriteria ? 1 : 0,
-                    v -> TickSyncConfig.INSTANCE.useNettyCriteria = v != 0
-            ),
-            new ToggleDef(
                     "sync_mode",
                     new String[]{"ticksync.option.sync_mode.default", "ticksync.option.sync_mode.fast"},
                     "ticksync.tooltip.sync_mode",

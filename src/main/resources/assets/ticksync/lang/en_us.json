@@ -11,10 +11,6 @@
   "ticksync.option.auto_margin.auto": "Margin: Auto(default)",
   "ticksync.tooltip.auto_margin": "Select control method related with internet quality.",
 
-  "ticksync.option.netty_criteria.render": "Thread: Render",
-  "ticksync.option.netty_criteria.netty": "Thread: Netty",
-  "ticksync.tooltip.netty_criteria": "Select 'Render' unless your frame rate is terribly low.",
-
   "ticksync.option.sync_mode.default": "Sync: Safe",
   "ticksync.option.sync_mode.fast": "Sync: Fast",
   "ticksync.tooltip.sync_mode": "Fast can speed up ticks to catch up, default only slows ticks down.",

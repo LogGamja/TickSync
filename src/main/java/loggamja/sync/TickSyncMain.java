@@ -99,19 +99,11 @@ public class TickSyncMain implements ClientModInitializer {
         final long now = System.currentTimeMillis();
 
         if (Minecraft.getInstance().isSameThread()) {
-            // 기본값: Render 스레드의 시간 사용
-            if (!TickSyncConfig.INSTANCE.useNettyCriteria) {
-                lastServerPacketTime = now;
-                isPacketReceivedThisTick = true;
-            }
+            // 틱에 반영되는 시점인 Render 스레드의 시간을 사용함
+            lastServerPacketTime = now;
+            isPacketReceivedThisTick = true;
         }
         else {
-            // 실험적 옵션 활성화: Netty의 시간 사용
-            if (TickSyncConfig.INSTANCE.useNettyCriteria) {
-                lastServerPacketTime = now;
-                isPacketReceivedThisTick = true;
-            }
-
             // Netty 에서 온 패킷을 기준으로 네트워크 안정성 판단
             if (!isPacketRangeUpdatedThisTick) {
                 final int delta = (int)(now - lastPacketRangeUpdatedTime);

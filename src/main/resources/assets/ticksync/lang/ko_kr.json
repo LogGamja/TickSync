@@ -11,10 +11,6 @@
   "ticksync.option.auto_margin.auto": "정확도: 자동(기본)",
   "ticksync.tooltip.auto_margin": "인터넷 품질과 관련된 제어 방법을 결정합니다.",
 
-  "ticksync.option.netty_criteria.render": "기준 스레드: Render",
-  "ticksync.option.netty_criteria.netty": "기준 스레드: Netty",
-  "ticksync.tooltip.netty_criteria": "프레임률이 끔찍하게 낮은 경우가 아니면 Render를 선택하세요.",
-
   "ticksync.option.sync_mode.default": "동기화: 기본",
   "ticksync.option.sync_mode.fast": "동기화: 빠르게",
   "ticksync.tooltip.sync_mode": "빠르게는 필요시 틱을 가속하고 기본은 항상 느리게만 만듭니다.",

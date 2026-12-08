@@ -22,7 +22,6 @@ public class TickSyncConfig {
     public boolean useAutoMargin = true;
     public boolean useDebugScreen = false;
 
-    public boolean useNettyCriteria = false;
     public boolean useFastSync = false;
 
     // 싱글톤 (load()가 역직렬화된 인스턴스로 통째로 교체하므로 final이 아님)
