@@ -1,5 +1,6 @@
 package loggamja.sync.api;
 
+import loggamja.sync.ScreenCompat;
 import loggamja.sync.TickSyncConfig;
 import loggamja.sync.TickSyncOptionTable;
 import loggamja.sync.TickSyncSetting;
@@ -53,7 +54,6 @@ public final class TickSyncAPI {
     // 현재 화면 위에 TickSync 설정 화면을 연다 (ESC 메뉴를 거치지 않아도 됨)
     // setScreen은 메인 스레드 전용이므로 마샬링한다. currentScreen은 실행 시점(메인 스레드)에 읽어 정확한 화면을 parent로 삼는다
     public static void openSettings() {
-        Minecraft client = Minecraft.getInstance();
-        client.execute(() -> client.setScreen(new TickSyncSetting(client.screen)));
+        Minecraft.getInstance().execute(() -> ScreenCompat.setScreen(new TickSyncSetting(ScreenCompat.currentScreen())));
     }
 }

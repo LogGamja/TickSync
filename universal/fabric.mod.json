@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "ticksync",
+	"version": "${version}",
+	"name": "${name}",
+	"description": "${description}",
+	"authors": [
+		"${author}"
+	],
+	"contact": {
+		"homepage": "${homepage}",
+		"sources": "${sources}"
+	},
+	"license": "${license}",
+	"icon": "assets/ticksync/icon.png",
+	"environment": "client",
+	"jars": [
+		${jars}
+	],
+	"depends": {
+		"ticksync-impl": "*"
+	},
+	"breaks": {
+		"mcrider-sync": "*",
+		"mcrider_bug_fix": "*"
+	}
+}

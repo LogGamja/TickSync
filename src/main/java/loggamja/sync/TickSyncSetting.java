@@ -1,6 +1,10 @@
 package loggamja.sync;
 
-import net.minecraft.client.gui.GuiGraphics;
+//? if >=26.1 {
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+//?} else {
+/*import net.minecraft.client.gui.GuiGraphics;
+*///?}
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.Button;
@@ -56,16 +60,24 @@ public class TickSyncSetting extends Screen {
         );
     }
 
+    // 1.21.5 이하는 super가 배경(블러)까지 그리므로 제목은 super 다음에 그려야 함
+    // 1.21.6부터는 알파가 0인 글자색은 보이지 않으므로 0xFFFFFFFF를 씀
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        context.drawCenteredString(this.font, Component.translatable("ticksync.setting.title"), this.width / 2, 20, 0xFFFFFF);
-        super.render(context, mouseX, mouseY, delta);
+    //? if >=26.1 {
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(context, mouseX, mouseY, delta);
+        context.centeredText(this.font, Component.translatable("ticksync.setting.title"), this.width / 2, 20, 0xFFFFFFFF);
     }
+    //?} else {
+    /*public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        super.render(context, mouseX, mouseY, delta);
+        context.drawCenteredString(this.font, Component.translatable("ticksync.setting.title"), this.width / 2, 20, 0xFFFFFFFF);
+    }
+    *///?}
 
     @Override
     public void onClose() {
-        assert this.minecraft != null;
-        this.minecraft.setScreen(parent);
+        ScreenCompat.setScreen(parent);
         TickSyncConfig.INSTANCE.save();
     }
 }

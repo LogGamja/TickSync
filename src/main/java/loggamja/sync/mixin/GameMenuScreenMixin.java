@@ -1,5 +1,6 @@
 package loggamja.sync.mixin;
 
+import loggamja.sync.ScreenCompat;
 import loggamja.sync.TickSyncSetting;
 import loggamja.sync.api.TickSyncAPI;
 import net.minecraft.client.gui.screens.Screen;
@@ -23,8 +24,7 @@ public abstract class GameMenuScreenMixin extends Screen {
 
         this.addRenderableWidget(
                 Button.builder(Component.translatable("ticksync.setting.menu_button"), button -> {
-                            assert this.minecraft != null;
-                            this.minecraft.setScreen(new TickSyncSetting(this));
+                            ScreenCompat.setScreen(new TickSyncSetting(this));
                         })
                         .pos(10, 10)
                         .size(100, 20)

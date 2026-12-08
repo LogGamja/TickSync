@@ -1,0 +1,34 @@
+# 모드 정보. 바깥 jar와 안쪽 jar에 같이 들어가므로 여기만 고치면 됨
+mod.version = "2.0.0-beta"
+
+mod.name = "Tick Sync"
+mod.description = "서버에서 도착한 패킷과 클라이언트 틱 사이의 딜레이를 완화합니다.\nReduces the delay between server packets and client ticks."
+mod.author = "LogGamja"
+mod.homepage = "https://modrinth.com/mod/tick-sync"
+mod.sources = "https://github.com/LogGamja/tick-sync-1.21.5"
+mod.license = "MIT"
+
+deps.fabric_loader = "0.20.1"
+loomx.loom_version = "1.19-SNAPSHOT"
+
+# mod.mc_compat: 해당 jar가 로드되는 마인크래프트 범위 | 범위끼리 겹치면 안 됨
+
+["1.21.1"]
+mod.mc_compat = ">=1.21.1 <=1.21.5"
+mod.min_loader = "0.16.4"
+deps.fabric_api = "0.116.7+1.21.1"
+
+["1.21.6"]
+mod.mc_compat = ">=1.21.6 <=1.21.11"
+mod.min_loader = "0.16.4"
+deps.fabric_api = "0.127.1+1.21.6"
+
+["26.1"]
+mod.mc_compat = ">=26.1 <26.2"
+mod.min_loader = "0.18.4"
+deps.fabric_api = "0.145.1+26.1"
+
+["26.2"]
+mod.mc_compat = ">=26.2 <26.4"
+mod.min_loader = "0.18.4"
+deps.fabric_api = "0.156.0+26.2"

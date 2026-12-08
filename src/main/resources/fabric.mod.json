@@ -1,17 +1,17 @@
 {
 	"schemaVersion": 1,
-	"id": "ticksync",
+	"id": "ticksync-impl",
 	"version": "${version}",
-	"name": "Tick Sync",
-	"description": "서버에서 도착한 패킷과 클라이언트 틱 사이의 딜레이를 완화합니다.\nReduces the delay between server packets and client ticks.",
+	"name": "${name} (implementation)",
+	"description": "${description}",
 	"authors": [
-		"LogGamja"
+		"${author}"
 	],
 	"contact": {
-		"homepage": "https://modrinth.com/mod/tick-sync",
-		"sources": "https://github.com/LogGamja/tick-sync-1.21.5"
+		"homepage": "${homepage}",
+		"sources": "${sources}"
 	},
-	"license": "CC0-1.0",
+	"license": "${license}",
 	"icon": "assets/ticksync/icon.png",
 	"environment": "client",
 	"entrypoints": {
@@ -23,15 +23,15 @@
 		"ticksync.mixins.json"
 	],
 	"depends": {
-		"fabricloader": ">=0.16.4",
-		"minecraft": ">=1.21.1 <=1.21.11",
-		"java": ">=21",
+		"fabricloader": ">=${loader}",
+		"minecraft": "${minecraft}",
+		"java": ">=${java}",
 		"fabric-api": "*"
 	},
-	"suggests": {
-	},
-    "breaks": {
-        "mcrider-sync": "*",
-        "mcrider_bug_fix": "*"
-    }
+	"custom": {
+		"modmenu": {
+			"badges": ["library"],
+			"parent": "ticksync"
+		}
+	}
 }

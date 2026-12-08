@@ -3,13 +3,9 @@ package loggamja.sync;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.ModContainer;
-import net.fabricmc.loader.api.Version;
-import net.fabricmc.loader.api.VersionParsingException;
-import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.TickRateManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +13,6 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 public class TickSyncMain implements ClientModInitializer {
     public static final String MOD_ID = "ticksync";
@@ -31,6 +26,9 @@ public class TickSyncMain implements ClientModInitializer {
     public int packetRange;
     public int instantPacketRange;
     public int avgPacketDelay;
+
+    int receiveHistory;
+    float smoothMargin = INITIAL_MARGIN;
 
     long lastSyncTime = System.currentTimeMillis();
     long lastServerPacketTime = System.currentTimeMillis();
@@ -49,7 +47,11 @@ public class TickSyncMain implements ClientModInitializer {
 
     public static final int SAMPLING_RANGE = 55;
 
-    List<Integer> packetDelayBuffer = new ArrayList<>(Collections.nCopies(1, 12));
+    static final float INITIAL_MARGIN = 12;
+
+    List<Integer> packetDelayBuffer = new ArrayList<>();
+    List<Long> packetDelayTimestampBuffer = new ArrayList<>();
+
     List<Integer> packetRangeBuffer = new ArrayList<>(Collections.nCopies(1, 0));
     List<Integer> fastPacketRangeBuffer = new ArrayList<>(Collections.nCopies(1, 0));
 
@@ -79,7 +81,9 @@ public class TickSyncMain implements ClientModInitializer {
             afterLazyPacketCooldown = 0;
             lastServerPacketTime = System.currentTimeMillis();
             lastSyncTime = System.currentTimeMillis();
-            packetDelayBuffer.clear();
+            clearTickDeltaBuffer();
+            receiveHistory = 0;
+            smoothMargin = INITIAL_MARGIN;
             packetRangeBuffer.clear();
             fastPacketRangeBuffer.clear();
         });
@@ -140,12 +144,15 @@ public class TickSyncMain implements ClientModInitializer {
             final long now = System.currentTimeMillis();
             final int packetDelay = (int)(now - lastServerPacketTime);
 
-            if (0 < packetDelay && packetDelay < applyRatio(SAMPLING_RANGE)) {
+            // 10초 지난 샘플은 버림
+            while (!packetDelayTimestampBuffer.isEmpty() && now - packetDelayTimestampBuffer.getFirst() > 10_000) {
+                packetDelayBuffer.removeFirst();
+                packetDelayTimestampBuffer.removeFirst();
+            }
+            if (isDelaySampleValid(packetDelay)) {
                 addToTickDeltaBuffer(packetDelay);
             }
-            else {
-                addToTickDeltaBuffer(avgPacketDelay);
-            }
+            receiveHistory = ((receiveHistory << 1) | (isPacketReceivedThisTick ? 1 : 0)) & 0b11111;
 
             if (afterLazyPacketCooldown > 0) afterLazyPacketCooldown--;
 
@@ -153,18 +160,35 @@ public class TickSyncMain implements ClientModInitializer {
             packetRange       = calculateRange(packetRangeBuffer, RANGE_BUFFER_SIZE);
             instantPacketRange = calculateRange(fastPacketRangeBuffer, FAST_RANGE_BUFFER_SIZE);
 
+            // 자동 마진은 올릴 때는 바로, 내릴 때는 천천히 따라감
+            final int target = Math.clamp(packetRange, afterLazyPacketCooldown > 0 ? 8 : 6, OUTLIER_LIMIT * 2);
+            smoothMargin = (target > smoothMargin) ? target : Mth.lerp(0.003f, smoothMargin, target);
+
             TickSyncHUDManager.INSTANCE.addToDebugHistogram(packetDelay);
             TickSyncHUDManager.INSTANCE.updateHUD(packetRange, avgPacketDelay, canSync());
         }
         isPacketRangeUpdatedThisTick = false;
         isPacketReceivedThisTick = false;
     }
+    boolean isDelaySampleValid(int packetDelay) {
+        if (packetDelay >= applyRatio(SAMPLING_RANGE)) return false;
+        if (isPacketReceivedThisTick && packetDelay >= 0) return true;
+
+        // 직전 5틱 중 4틱 이상 받던 중에 틱 경계를 막 놓친 경우 | 패킷이 드문 환경에서는 무시함
+        return packetDelay >= getTickDuration() && Integer.bitCount(receiveHistory) >= 4;
+    }
     void addToTickDeltaBuffer(int newDelta) {
         packetDelayBuffer.add(newDelta);
+        packetDelayTimestampBuffer.add(System.currentTimeMillis());
 
         if (packetDelayBuffer.size() > TICK_BUFFER_SIZE) {
             packetDelayBuffer.removeFirst();
+            packetDelayTimestampBuffer.removeFirst();
         }
+    }
+    void clearTickDeltaBuffer() {
+        packetDelayBuffer.clear();
+        packetDelayTimestampBuffer.clear();
     }
     void addToPacketRangeBuffer(int newDelta) {
         if (Math.abs(newDelta) <= OUTLIER_LIMIT) packetRangeBuffer.add(newDelta);
@@ -238,27 +262,23 @@ public class TickSyncMain implements ClientModInitializer {
         TickSyncHUDManager.INSTANCE.syncTextAlpha = 10;
     }
     int getPacketMargin() {
-        final int max = OUTLIER_LIMIT * 2;
-        final int min = afterLazyPacketCooldown > 0 ? 8 : 6;
-        return TickSyncConfig.INSTANCE.useAutoMargin ? Math.clamp(packetRange, min, max) : 10;
+        return TickSyncConfig.INSTANCE.useAutoMargin ? Math.round(smoothMargin) : 10;
     }
     boolean isTickSyncRequired() {
-        return getThreshold() < avgPacketDelay;
+        return packetDelayBuffer.size() >= 5 && getThreshold() < avgPacketDelay;
     }
     int getThreshold() {
-        final int threshold = (int)applyRatio(getPacketMargin()) + SYNC_THRESHOLD_OFFSET;
+        int threshold = (int)applyRatio(getPacketMargin()) + SYNC_THRESHOLD_OFFSET;
 
         if (threshold < getFrameDuration()) {
-            return (int)(getFrameDuration() * 1.5f);
+            threshold = (int)(getFrameDuration() * 1.5f);
         }
-        else {
-            return threshold;
-        }
+        // 보정이 실제로 맞추는 지점보다 여유 있게 잡음
+        return Math.max(threshold, getSyncTarget() + SYNC_THRESHOLD_OFFSET);
     }
-    float getFrameDuration() { return 1000f / getCurrentFPS(); }
     void matchTickSync() {
         lastSyncTime = System.currentTimeMillis();
-        int tickToPush = (getTickDuration() - avgPacketDelay) + quantizeToFrame(applyRatio(getPacketMargin() + getMatchSyncOffset()));
+        int tickToPush = (getTickDuration() - avgPacketDelay) + getSyncTarget();
 
         // '기본' 모드는 가속(pull) 없이 항상 늦추기만 해서 싱크를 맞춘다
         if (TickSyncConfig.INSTANCE.useFastSync && tickToPush > getTickDuration() / 2)
@@ -267,11 +287,16 @@ public class TickSyncMain implements ClientModInitializer {
         shiftNextTickDuration(tickToPush);
         TickSyncHUDManager.INSTANCE.syncTextAlpha = 20;
     }
+    int getSyncTarget() {
+        return quantizeToFrame(applyRatio(getPacketMargin() + getMatchSyncOffset()));
+    }
     int quantizeToFrame(float margin) {
         if (margin < getFrameDuration()) return (int)getFrameDuration();
         if (TickSyncConfig.INSTANCE.useAutoMargin) return (int)(Math.floor(margin / getFrameDuration()) * getFrameDuration());
-        else                   return (int)(Math.round(margin / getFrameDuration()) * getFrameDuration());
+        else return (int)(Math.round(margin / getFrameDuration()) * getFrameDuration());
     }
+    float getFrameDuration() { return 1000f / getCurrentFPS(); }
+
     int getMatchSyncOffset() {
         if (!TickSyncConfig.INSTANCE.useAutoMargin) return 0;
 
@@ -287,7 +312,13 @@ public class TickSyncMain implements ClientModInitializer {
 
         setTickRate(tickRate);
 
-        packetDelayBuffer.clear();
+        // 보정 디버그 로그
+        if (TickSyncConfig.INSTANCE.useDebugScreen) {
+            LOGGER.info("[Debug] Sync correction: term={}ms, delays={}, margin={}ms, fps={}, serverTPS={}",
+                term, packetDelayBuffer, getPacketMargin(), getCurrentFPS(), serverTPS);
+        }
+
+        clearTickDeltaBuffer();
         addToTickDeltaBuffer(getPacketMargin());
 
         avgPacketDelay = getPacketMargin();
@@ -301,25 +332,6 @@ public class TickSyncMain implements ClientModInitializer {
         if (level != null) {
             TickRateManager tickRateManager = level.tickRateManager();
             tickRateManager.setTickRate(tickRate);
-        }
-    }
-    // -------------
-    public boolean isMinecraftAtLeast(String versionString) {
-        Optional<ModMetadata> mcMeta = FabricLoader.getInstance()
-                .getModContainer("minecraft")
-                .map(ModContainer::getMetadata);
-
-        if (mcMeta.isEmpty()) return false;
-
-        Version current = mcMeta.get().getVersion();
-        try {
-            Version target = Version.parse(versionString);
-
-            // Fabric API의 Version 클래스는 비교 가능
-            return current.compareTo(target) >= 0;
-        } catch (VersionParsingException e) {
-            LOGGER.error("Failed to parse version string: {}", versionString, e);
-            return false;
         }
     }
 }
