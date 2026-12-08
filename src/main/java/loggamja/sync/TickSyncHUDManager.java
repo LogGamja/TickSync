@@ -29,7 +29,7 @@ public class TickSyncHUDManager {
         }
     }
     public void addToDebugHistogram(int packetDelay) {
-        if (0 < packetDelay && packetDelay < TickSyncMain.SAMPLING_RANGE) {
+        if (0 <= packetDelay && packetDelay < TickSyncMain.SAMPLING_RANGE) {
             packetDelayHistogram[packetDelay]++;
         }
     }

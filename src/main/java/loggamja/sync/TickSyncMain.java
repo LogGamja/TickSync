@@ -34,7 +34,7 @@ public class TickSyncMain implements ClientModInitializer {
     long lastServerPacketTime = System.currentTimeMillis();
     long lastPacketRangeUpdatedTime = System.currentTimeMillis();
     long lastSpikeTime;
-    long previousSpikeTime;
+    long lastPreviousSpikeTime;
 
     public float clientTPS = 20;
     public float serverTPS = 20;
@@ -85,7 +85,7 @@ public class TickSyncMain implements ClientModInitializer {
             lastSyncTime = System.currentTimeMillis();
             clearTickDeltaBuffer();
             lastSpikeTime = 0;
-            previousSpikeTime = 0;
+            lastPreviousSpikeTime = 0;
             receiveHistory = 0;
             smoothMargin = INITIAL_MARGIN;
             packetRangeBuffer.clear();
@@ -191,7 +191,7 @@ public class TickSyncMain implements ClientModInitializer {
         }
         // 35ms를 넘긴 최근 두 번의 시각을 기억함
         if (newDelta > applyRatio(35)) {
-            previousSpikeTime = lastSpikeTime;
+            lastPreviousSpikeTime = lastSpikeTime;
             lastSpikeTime = System.currentTimeMillis();
         }
     }
@@ -265,7 +265,7 @@ public class TickSyncMain implements ClientModInitializer {
         Collections.sort(sorted);
         final int median = sorted.get(sorted.size() / 2);
 
-        return lastSpikeTime - previousSpikeTime > 2000
+        return lastSpikeTime - lastPreviousSpikeTime > 2000
                 && median >= applyRatio(getPacketMargin()) / 2 && median <= applyRatio(35);
     }
     void fixWeirdSync() {
