@@ -22,7 +22,10 @@ public class TickSyncConfig {
             .create();
     private static final File CONFIG_FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "ticksync-config.json");
 
-    public boolean isTickSyncOn = true;
+    // 서버사이드: 클라는 보정하지 않고 서버 모드에 맡김 | 서버에서는 켜짐과 같음
+    public enum TickSyncMode { OFF, ON, SERVER_SIDE }
+
+    public TickSyncMode tickSyncMode = TickSyncMode.ON;
     public boolean useAutoMargin = true;
     public boolean useDebugScreen = false;
 
@@ -37,6 +40,7 @@ public class TickSyncConfig {
         try (FileReader reader = new FileReader(CONFIG_FILE)) {
             TickSyncConfig loaded = GSON.fromJson(reader, TickSyncConfig.class);
             if (loaded != null) {
+                if (loaded.tickSyncMode == null) loaded.tickSyncMode = TickSyncMode.ON; // 없는 값이 적혀 있으면 null로 읽힘
                 INSTANCE = loaded;
             }
         } catch (IOException e) {

@@ -16,10 +16,10 @@ public final class TickSyncOptionTable {
     public static final ToggleDef[] TOGGLES = {
             new ToggleDef(
                     "tick_sync",
-                    new String[]{"ticksync.option.tick_sync.off", "ticksync.option.tick_sync.on"},
+                    new String[]{"ticksync.option.tick_sync.off", "ticksync.option.tick_sync.on", "ticksync.option.tick_sync.server_side"},
                     "ticksync.tooltip.tick_sync",
-                    () -> TickSyncConfig.INSTANCE.isTickSyncOn ? 1 : 0,
-                    v -> TickSyncConfig.INSTANCE.isTickSyncOn = v != 0
+                    () -> TickSyncConfig.INSTANCE.tickSyncMode.ordinal(),
+                    v -> TickSyncConfig.INSTANCE.tickSyncMode = TickSyncConfig.TickSyncMode.values()[v]
             ),
             new ToggleDef(
                     "auto_margin",

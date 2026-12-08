@@ -5,7 +5,8 @@
 
   "ticksync.option.tick_sync.off": "TickSync: OFF",
   "ticksync.option.tick_sync.on": "TickSync: ON",
-  "ticksync.tooltip.tick_sync": "Toggles all functions of TickSync.",
+  "ticksync.option.tick_sync.server_side": "TickSync: ServerSide Only",
+  "ticksync.tooltip.tick_sync": "Toggles all functions of TickSync.\n'ServerSide Only' is generally not recommended.",
 
   "ticksync.option.auto_margin.fixed": "Margin: Fixed(10ms)",
   "ticksync.option.auto_margin.auto": "Margin: Auto(default)",
@@ -13,7 +14,7 @@
 
   "ticksync.option.sync_mode.default": "Sync: Safe",
   "ticksync.option.sync_mode.fast": "Sync: Fast",
-  "ticksync.tooltip.sync_mode": "Fast can speed up ticks to catch up, default only slows ticks down.",
+  "ticksync.tooltip.sync_mode": "Fast speeds up ticks when needed but anticheat may detect it.",
 
   "ticksync.option.debug_screen.off": "Debug: OFF",
   "ticksync.option.debug_screen.on": "Debug: ON",

@@ -1,6 +1,7 @@
 package loggamja.sync.server;
 
 import loggamja.sync.TickSyncConfig;
+import loggamja.sync.TickSyncProtocol;
 import loggamja.sync.engine.TickSyncEngine;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
 import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
@@ -17,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 // 클라이언트 하나의 틱 싱크를 서버에서 컨트롤
 public class TickSyncSession {
     private static final Logger LOGGER = LoggerFactory.getLogger("ticksync");
-    private static final int PING_ID = 0x54535943; // T S Y C
+    private static final int PING_ID = TickSyncProtocol.PING_ID;
 
     private static final int PSEUDO_TICK_PROCESS_TIME = 2;
 
@@ -28,6 +29,7 @@ public class TickSyncSession {
     private static final float SAME_FRAME_GAP = 2f;
 
     private static final float SLOW_TICK_RATIO = 1.25f;
+    private static final int PAUSE_DETECT_TICKS = 3;
     private static final int DEBUG_LOG_INTERVAL = 5000;
 
     // 서버 틱보다 촘촘하게 되돌려야 해서 별도 타이머 사용
@@ -40,10 +42,14 @@ public class TickSyncSession {
     private final ServerGamePacketListenerImpl connection;
     private final TickSyncEngine engine = new TickSyncEngine(true);
 
+    // 클라 모드가 켜짐/꺼짐이면 클라가 맡으므로, 서버는 기준 Ping만 보냄
+    private volatile boolean isClientSideActive;
+
     // 아래 값들은 이 접속의 네트워크 스레드에서만 사용
     private long ignoreUntilShiftFinish = System.nanoTime();
     private long lastDebugTime;
     private long lastPongTime;
+    private long lastTickEndTime;
 
     private final long[] fpsProbePongTimes = new long[FPS_PROBE_COUNT];
     private int fpsProbePongCount;
@@ -54,12 +60,16 @@ public class TickSyncSession {
         this.connection = connection;
     }
 
+    public void onClientHello(boolean isServerSide) {
+        isClientSideActive = !isServerSide;
+    }
+
     public void sendPing() {
         connection.send(new ClientboundPingPacket(PING_ID));
 
         final long currentTime = System.currentTimeMillis();
 
-        if (TickSyncConfig.INSTANCE.isTickSyncOn && isTickRateSyncable() && currentTime - lastFpsProbeTime > FPS_PROBE_INTERVAL) {
+        if (!isClientSideActive && isTickRateSyncable() && currentTime - lastFpsProbeTime > FPS_PROBE_INTERVAL) {
             lastFpsProbeTime = currentTime;
             sendFpsProbePings();
         }
@@ -107,11 +117,15 @@ public class TickSyncSession {
         engine.autoMarginEngine.updateMargin();
     }
     public void onClientTickEndPacket() {
-        if (lastPongTime == 0) return;
+        if (isClientSideActive || lastPongTime == 0) return;
 
-        engine.updateState(frameDuration, getServerTickRate(), isTickRateSyncable());
-
+        // 클라이언트 일시정지 등으로 틱 End가 끊겼다 오면 이번 틱은 보정 불가
         final long now = System.nanoTime();
+        final boolean wasPaused = now - lastTickEndTime >= TimeUnit.MILLISECONDS.toNanos((long) engine.getTickDuration() * PAUSE_DETECT_TICKS);
+        lastTickEndTime = now;
+
+        engine.updateState(frameDuration, getServerTickRate(), isTickRateSyncable() && !wasPaused);
+
         if (now - ignoreUntilShiftFinish < 0) return;
 
         // 마지막 Pong부터 측정 | 틱 처리 시간을 빼서 클라 모드와 같은 기준으로 맞춤

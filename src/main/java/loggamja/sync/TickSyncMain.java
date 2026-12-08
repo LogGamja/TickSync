@@ -4,6 +4,7 @@ import loggamja.sync.engine.TickSyncEngine;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.TickRateManager;
@@ -15,6 +16,12 @@ public class TickSyncMain implements ClientModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     final TickSyncEngine engine = new TickSyncEngine();
+
+    // 서버사이드가 있으면 엔티티 패킷 대신 매 틱 오는 Ping으로 측정
+    volatile boolean isServerSideExist;
+
+    // 서버사이드에 마지막으로 알린 설정 | 바뀌면 다시 보냄
+    TickSyncConfig.TickSyncMode sentTickSyncMode;
 
     boolean isTickRateChangedLastTick;
     boolean isPacketReceivedThisTick;
@@ -57,12 +64,25 @@ public class TickSyncMain implements ClientModInitializer {
             isTickRateChangedLastTick = false;
             lastServerPacketTime = System.currentTimeMillis();
             pendingMissedTickTime = 0;
+            isServerSideExist = false;
             engine.reset();
+
+            sentTickSyncMode = null; // 새 서버에 설정을 다시 보냄
         });
 
         TickSyncConfig.INSTANCE.load();
     }
+
+    public void onPing(int id) {
+        if (id != TickSyncProtocol.PING_ID) return;
+
+        isServerSideExist = true;
+        onReferencePacket();
+    }
     public void onEntityPacket() {
+        if (!isServerSideExist) onReferencePacket();
+    }
+    void onReferencePacket() {
         final long now = System.currentTimeMillis();
 
         if (Minecraft.getInstance().isSameThread()) {
@@ -96,6 +116,7 @@ public class TickSyncMain implements ClientModInitializer {
         pendingMissedTickTime = 0; // 엔진이 이전 속도의 샘플을 비우므로 보류 샘플도 버림
     }
     public void onClientTickStart() {
+        sendHelloOnModeChanged();
         engine.updateState(getFrameDuration(), serverTPS, isTickRateSyncable());
 
         if (isPlayingInGame()) {
@@ -124,6 +145,13 @@ public class TickSyncMain implements ClientModInitializer {
         isPacketReceivedThisTick = false;
     }
 
+    void sendHelloOnModeChanged() {
+        final TickSyncConfig.TickSyncMode mode = TickSyncConfig.INSTANCE.tickSyncMode;
+        if (mode == sentTickSyncMode || !ClientPlayNetworking.canSend(TickSyncProtocol.Hello.TYPE)) return;
+
+        ClientPlayNetworking.send(new TickSyncProtocol.Hello(mode == TickSyncConfig.TickSyncMode.SERVER_SIDE));
+        sentTickSyncMode = mode;
+    }
     float getFrameDuration() { return 1000f / getCurrentFPS(); }
     int getCurrentFPS() {
         return Minecraft.getInstance().getFps();
@@ -152,6 +180,7 @@ public class TickSyncMain implements ClientModInitializer {
             isTickRateChangedLastTick = false;
             setTickRate(Math.min(20, serverTPS));
         }
+        if (TickSyncConfig.INSTANCE.tickSyncMode == TickSyncConfig.TickSyncMode.SERVER_SIDE) return;
 
         final Integer term = engine.getSyncTerm();
         if (term != null) shiftTickDuration(term);

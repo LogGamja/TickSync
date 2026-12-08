@@ -48,7 +48,8 @@ public class TickSyncEngine {
     }
 
     public void updateState(float frameDuration, float serverTickRate, boolean isTickRateSyncable) {
-        if (serverTickRate != this.serverTickRate) {
+        // 틱 속도가 바뀌거나 보정 불가 상태가 풀린 직후의 샘플은 믿을 수 없으므로 비우고 대기
+        if (serverTickRate != this.serverTickRate || (isTickRateSyncable && !this.isTickRateSyncable)) {
             clearTickDeltaBuffer();
             lastSyncTime = Math.max(lastSyncTime, System.currentTimeMillis());
         }
@@ -60,7 +61,7 @@ public class TickSyncEngine {
     public Integer getSyncTerm() {
         removeExpiredSamples();
 
-        if (!TickSyncConfig.INSTANCE.isTickSyncOn || !canSync() || System.currentTimeMillis() - lastSyncTime <= SYNC_COOLDOWN) return null;
+        if (TickSyncConfig.INSTANCE.tickSyncMode == TickSyncConfig.TickSyncMode.OFF || !canSync() || System.currentTimeMillis() - lastSyncTime <= SYNC_COOLDOWN) return null;
 
         if (isWeirdSyncOccurred()) return isRareSpike() ? null : getWeirdSyncTerm();
         if (isTickSyncRequired()) {

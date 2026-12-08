@@ -8,6 +8,7 @@
 		"ServerGamePacketListenerMixin"
 	],
 	"client": [
+		"ClientCommonPacketListenerMixin",
 		"ClientPlayNetworkHandlerMixin",
 		"MinecraftClientMixin",
 		"GameMenuScreenMixin",
