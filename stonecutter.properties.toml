@@ -32,3 +32,8 @@ deps.fabric_api = "0.145.1+26.1"
 mod.mc_compat = ">=26.2 <26.4"
 mod.min_loader = "0.18.4"
 deps.fabric_api = "0.156.0+26.2"
+
+["26.4"]
+mod.mc_compat = ">=26.4 <26.5"
+mod.min_loader = "0.18.4"
+deps.fabric_api = "0.169.2+26.4"

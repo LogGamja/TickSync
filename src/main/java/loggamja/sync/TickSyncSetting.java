@@ -62,8 +62,14 @@ public class TickSyncSetting extends Screen {
 
     // 1.21.5 이하는 super가 배경(블러)까지 그리므로 제목은 super 다음에 그려야 함
     // 1.21.6부터는 알파가 0인 글자색은 보이지 않으므로 0xFFFFFFFF를 씀
+    // 26.4부터 마우스 좌표와 delta를 받지 않음
     @Override
-    //? if >=26.1 {
+    //? if >=26.4 {
+    /*public void extractRenderState(GuiGraphicsExtractor context) {
+        super.extractRenderState(context);
+        context.centeredText(this.font, Component.translatable("ticksync.setting.title"), this.width / 2, 20, 0xFFFFFFFF);
+    }
+    *///?} else if >=26.1 {
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         super.extractRenderState(context, mouseX, mouseY, delta);
         context.centeredText(this.font, Component.translatable("ticksync.setting.title"), this.width / 2, 20, 0xFFFFFFFF);

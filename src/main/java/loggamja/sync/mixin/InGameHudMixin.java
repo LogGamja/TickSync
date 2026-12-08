@@ -33,7 +33,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class InGameHudMixin {
     @Shadow @Final private Minecraft minecraft;
 
-    //? if >=26.1 {
+    // 26.4부터 DeltaTracker를 받지 않음
+    //? if >=26.4 {
+    /*@Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void ticksync$onRender(GuiGraphicsExtractor context, CallbackInfo ci) {
+    *///?} else if >=26.1 {
     @Inject(method = "extractRenderState", at = @At("HEAD"))
     private void ticksync$onRender(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
     //?} else {
