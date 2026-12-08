@@ -33,6 +33,8 @@ public class TickSyncMain implements ClientModInitializer {
     long lastSyncTime = System.currentTimeMillis();
     long lastServerPacketTime = System.currentTimeMillis();
     long lastPacketRangeUpdatedTime = System.currentTimeMillis();
+    long lastSpikeTime;
+    long previousSpikeTime;
 
     public float clientTPS = 20;
     public float serverTPS = 20;
@@ -82,6 +84,8 @@ public class TickSyncMain implements ClientModInitializer {
             lastServerPacketTime = System.currentTimeMillis();
             lastSyncTime = System.currentTimeMillis();
             clearTickDeltaBuffer();
+            lastSpikeTime = 0;
+            previousSpikeTime = 0;
             receiveHistory = 0;
             smoothMargin = INITIAL_MARGIN;
             packetRangeBuffer.clear();
@@ -185,6 +189,11 @@ public class TickSyncMain implements ClientModInitializer {
             packetDelayBuffer.removeFirst();
             packetDelayTimestampBuffer.removeFirst();
         }
+        // 35ms를 넘긴 최근 두 번의 시각을 기억함
+        if (newDelta > applyRatio(35)) {
+            previousSpikeTime = lastSpikeTime;
+            lastSpikeTime = System.currentTimeMillis();
+        }
     }
     void clearTickDeltaBuffer() {
         packetDelayBuffer.clear();
@@ -237,9 +246,9 @@ public class TickSyncMain implements ClientModInitializer {
 
         if (TickSyncConfig.INSTANCE.isTickSyncOn && isPlayingInGame() && canSync() && (now - lastSyncTime) > 1000) {
             if (isWeirdSyncOccurred()) {
-                fixWeirdSync();
+                if (!isRareSpike()) fixWeirdSync();
             }
-            if (isTickSyncRequired()) {
+            else if (isTickSyncRequired()) {
                 matchTickSync();
             }
         }
@@ -249,6 +258,15 @@ public class TickSyncMain implements ClientModInitializer {
 
         final int range = calculateRange(packetDelayBuffer, TICK_BUFFER_SIZE);
         return (packetDelayBuffer.size() >= TICK_BUFFER_SIZE) && range > (applyRatio(35));
+    }
+    // 직전에 튄 때와 2초 넘게 떨어져 있고 중앙값이 안전 구간이면 무시
+    boolean isRareSpike() {
+        final List<Integer> sorted = new ArrayList<>(packetDelayBuffer);
+        Collections.sort(sorted);
+        final int median = sorted.get(sorted.size() / 2);
+
+        return lastSpikeTime - previousSpikeTime > 2000
+                && median >= applyRatio(getPacketMargin()) / 2 && median <= applyRatio(35);
     }
     void fixWeirdSync() {
         if (packetDelayBuffer.isEmpty()) return;
