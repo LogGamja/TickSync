@@ -35,7 +35,10 @@ public class TickSyncConfig {
     public static TickSyncConfig INSTANCE = new TickSyncConfig();
 
     public void load() {
-        if (!CONFIG_FILE.exists()) return;
+        if (!CONFIG_FILE.exists()) {
+            save();
+            return;
+        }
 
         try (FileReader reader = new FileReader(CONFIG_FILE)) {
             TickSyncConfig loaded = GSON.fromJson(reader, TickSyncConfig.class);
