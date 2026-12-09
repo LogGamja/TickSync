@@ -11,6 +11,7 @@ import net.minecraft.util.Mth;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -93,19 +94,22 @@ public class TickSyncSession {
         fpsProbePongTimes[fpsProbePongCount++] = now;
         if (fpsProbePongCount == FPS_PROBE_COUNT) updateFrameDuration();
     }
+    // 뭉침과 지터에 덜 흔들리도록 덩어리 간격의 중앙값을 프레임 길이로 사용 | 짝수면 뭉침에 안전한 작은 쪽
     private void updateFrameDuration() {
-        int clusters = 1;
+        final long[] clusterGaps = new long[FPS_PROBE_COUNT - 1];
+        int gapCount = 0;
         long lastClusterStart = fpsProbePongTimes[0];
 
         for (int i = 1; i < FPS_PROBE_COUNT; i++) {
             if ((fpsProbePongTimes[i] - fpsProbePongTimes[i - 1]) / 1_000_000f > SAME_FRAME_GAP) {
-                clusters++;
+                clusterGaps[gapCount++] = fpsProbePongTimes[i] - lastClusterStart;
                 lastClusterStart = fpsProbePongTimes[i];
             }
         }
-        if (clusters < 2) return;
+        if (gapCount == 0) return;
 
-        final float measured = (lastClusterStart - fpsProbePongTimes[0]) / 1_000_000f / (clusters - 1);
+        Arrays.sort(clusterGaps, 0, gapCount);
+        final float measured = clusterGaps[(gapCount - 1) / 2] / 1_000_000f;
         frameDuration = (frameDuration == 0) ? measured : Mth.lerp(0.5f, frameDuration, measured); // 천천히 수렴
     }
     private void updateAutoMargin(long now) {
