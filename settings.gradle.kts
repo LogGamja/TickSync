@@ -17,7 +17,7 @@ plugins {
 stonecutter {
 	create(rootProject) {
 		// 이름은 '컴파일 기준 버전'. 각 jar가 지원하는 범위는 stonecutter.properties.toml 참고
-		versions("1.21.1", "1.21.6", "26.1", "26.2", "26.4")
+		versions("1.21.1", "1.21.5", "1.21.6", "26.1", "26.2", "26.4")
 		vcsVersion = "26.2"
 	}
 }

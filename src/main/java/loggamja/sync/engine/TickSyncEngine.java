@@ -3,6 +3,7 @@ package loggamja.sync.engine;
 import loggamja.sync.TickSyncConfig;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -18,6 +19,8 @@ public class TickSyncEngine {
     private static final int RARE_SPIKE_INTERVAL = 2_000;
 
     private static final int UNSTABLE_RANGE = 25; // 이보다 불안정하면 보정하지 않음
+    public static final int UNSTABLE_HISTORY_SIZE = 200;
+    private static final int MAX_UNSTABLE_COUNT = 20; // 최근 기록 중 이보다 많이 불안정했으면 서버는 보정하지 않음
 
     private static final int MIN_SYNC_FPS = 40;
     private static final int DEFAULT_MARGIN = 10;
@@ -28,6 +31,9 @@ public class TickSyncEngine {
     public final AutoMarginEngine autoMarginEngine = new AutoMarginEngine();
     private final List<Integer> packetDelayBuffer = new ArrayList<>();
     private final List<Long> packetDelayTimestampBuffer = new ArrayList<>();
+    private final boolean[] unstableHistory = new boolean[UNSTABLE_HISTORY_SIZE]; // 서버 전용 링 버퍼
+    private int unstableHistoryIndex;
+    private int unstableCount;
 
     private final boolean isServer;
 
@@ -79,11 +85,31 @@ public class TickSyncEngine {
         }
     }
 
+    // 서버 전용 추가 안정성 조건
+    public void recordUnstableHistory() {
+        if (!isServer) return;
+
+        final boolean isUnstable = isUnstableNow();
+        if (unstableHistory[unstableHistoryIndex]) unstableCount--;
+        if (isUnstable) unstableCount++;
+
+        unstableHistory[unstableHistoryIndex] = isUnstable;
+        unstableHistoryIndex = (unstableHistoryIndex + 1) % UNSTABLE_HISTORY_SIZE;
+    }
+
     public boolean canSync() {
         if (!isTickRateSyncable) return false;
         if (frameDuration <= 0 || 1000f / frameDuration <= MIN_SYNC_FPS) return false;
+        if (isServer && isLongUnstable()) return false;
 
-        return !TickSyncConfig.INSTANCE.useAutoMargin || autoMarginEngine.getInstantRange() < getUnstableRange();
+        return !isUnstableNow();
+    }
+
+    public boolean isLongUnstable() { return unstableCount > MAX_UNSTABLE_COUNT; }
+    public int getUnstableCount() { return unstableCount; }
+
+    private boolean isUnstableNow() {
+        return TickSyncConfig.INSTANCE.useAutoMargin && autoMarginEngine.getInstantRange() >= getUnstableRange();
     }
 
     private float getUnstableRange() {
@@ -193,6 +219,9 @@ public class TickSyncEngine {
         lastSpikeTime = 0;
         lastPreviousSpikeTime = 0;
         autoMarginEngine.reset();
+        Arrays.fill(unstableHistory, false);
+        unstableHistoryIndex = 0;
+        unstableCount = 0;
         lastSyncTime = System.currentTimeMillis() + 4000;
     }
 

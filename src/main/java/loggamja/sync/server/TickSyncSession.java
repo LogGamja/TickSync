@@ -132,6 +132,8 @@ public class TickSyncSession {
         final int delay = Math.max(0, Math.round((now - lastPongTime) / 1_000_000f) - PSEUDO_TICK_PROCESS_TIME);
 
         if (isDelaySampleValid(delay)) engine.addToTickDeltaBuffer(delay);
+
+        engine.recordUnstableHistory();
         if (TickSyncConfig.INSTANCE.useDebugScreen) logDebugState();
 
         final Integer term = engine.getSyncTerm();
@@ -151,9 +153,10 @@ public class TickSyncSession {
         if (currentTime - lastDebugTime < DEBUG_LOG_INTERVAL) return;
         lastDebugTime = currentTime;
 
-        LOGGER.info("[ServerSync] {}: mean={}ms, margin={}ms, threshold={}ms, range={}ms, instantRange={}ms, frame={}ms, delays={}",
+        LOGGER.info("[ServerSync] {}: mean={}ms, margin={}ms, threshold={}ms, range={}ms, instantRange={}ms, frame={}ms, unstable={}/{}{}, delays={}",
             connection.player.getScoreboardName(), engine.getMeanDelay(), engine.getPacketMargin(), engine.getThreshold(),
-            engine.autoMarginEngine.getRange(), engine.autoMarginEngine.getInstantRange(), frameDuration, engine.getDelays());
+            engine.autoMarginEngine.getRange(), engine.autoMarginEngine.getInstantRange(), frameDuration,
+            engine.getUnstableCount(), TickSyncEngine.UNSTABLE_HISTORY_SIZE, engine.isLongUnstable() ? " (resting)" : "", engine.getDelays());
     }
 
     private void shiftTickDurationSlowly(int term) {
