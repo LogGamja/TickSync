@@ -24,6 +24,8 @@ public class TickSyncEngine {
     private static final int MAX_UNSTABLE_COUNT = 30; // 최근 기록 중 이보다 많이 불안정했으면 서버는 보정하지 않음
 
     private static final int MIN_SYNC_FPS = 40;
+    private static final int MAX_SYNC_PING = 500;
+
     private static final int DEFAULT_MARGIN = 10;
     private static final int SYNC_COOLDOWN = 1000;
 
@@ -35,7 +37,8 @@ public class TickSyncEngine {
     private final boolean[] unstableHistory = new boolean[UNSTABLE_HISTORY_SIZE]; // 서버 전용 링 버퍼
     private int unstableHistoryIndex;
     private int unstableCount;
-    // 서버 전용 | 틱 End 도착 간격의 흔들림
+
+    // 틱 End 도착 간격의 흔들림
     private final AutoMarginEngine.PacketRangeBuffer tickEndRangeBuffer = new AutoMarginEngine.PacketRangeBuffer(AutoMarginEngine.FAST_RANGE_BUFFER_SIZE);
 
     private final boolean isServer;
@@ -45,6 +48,7 @@ public class TickSyncEngine {
     private float serverTickRate = 20;
     private boolean isTickRateSyncable;
     private float latestFrameDuration; // 서버 전용 | 가장 최근 FPS 측정 하나
+    private int ping; // 최근 왕복 시간의 중앙값
 
     private long lastSyncTime = System.currentTimeMillis() + 4000; // 접속 직후 5초 쿨타임
     private long lastSpikeTime;
@@ -70,6 +74,9 @@ public class TickSyncEngine {
     }
     public void updateLatestFrameDuration(float latestFrameDuration) {
         this.latestFrameDuration = latestFrameDuration;
+    }
+    public void updatePing(int ping) {
+        this.ping = ping;
     }
 
     public Integer getSyncTerm() {
@@ -122,6 +129,7 @@ public class TickSyncEngine {
         if(isServer) {
             if (isLongUnstable()) return false;
             if (isBelowMinSyncFps(latestFrameDuration)) return false;
+            if (ping >= MAX_SYNC_PING) return false;
         }
 
         return !isUnstableNow();

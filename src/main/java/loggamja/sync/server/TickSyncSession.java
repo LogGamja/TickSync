@@ -29,7 +29,9 @@ public class TickSyncSession {
     private static final int FPS_PROBE_SPACING = 3;
     private static final int FPS_PROBE_INTERVAL = 2500;
     private static final float SAME_FRAME_GAP = 2f;
-    private static final int FRAME_SAMPLE_COUNT = 5; // 최근 측정의 중앙값으로 한두 번 튄 측정을 걸러냄
+
+    private static final int FRAME_SAMPLE_COUNT = 5;
+    private static final int PING_SAMPLE_COUNT = 20;
 
     private static final float SLOW_TICK_RATIO = 1.25f;
     private static final int PAUSE_DETECT_TICKS = 3;
@@ -63,8 +65,13 @@ public class TickSyncSession {
     private int frameSampleIndex;
     private float frameDuration;
     private float latestFrameSample;
+    private final int[] pingSamples = new int[PING_SAMPLE_COUNT];
+    private int pingSampleCount;
+    private int pingSampleIndex;
+    private int ping;
 
     private final LateTickEndFilter lateTickEndFilter = new LateTickEndFilter();
+    private final TickShiftBreaker tickShiftBreaker = new TickShiftBreaker();
 
     // 디버그 모드용 원인 구분 측정
     private int pongRangeMax;
@@ -161,6 +168,7 @@ public class TickSyncSession {
     }
     private void updateAutoMargin(long now) {
         final long sendTime = pingSendTracker.poll();
+        if (sendTime != 0) addPingSample((int) ((now - sendTime) / 1_000_000));
 
         if (lastPongTime != 0) {
             final long arrivalGap = now - lastPongTime;
@@ -176,6 +184,15 @@ public class TickSyncSession {
         if (sendTime == 0 || lastPongSendTime == 0) return 0;
         return (sendTime - lastPongSendTime) - TimeUnit.MILLISECONDS.toNanos(engine.getTickDuration());
     }
+    private void addPingSample(int rtt) {
+        pingSamples[pingSampleIndex] = rtt;
+        pingSampleIndex = (pingSampleIndex + 1) % PING_SAMPLE_COUNT;
+        if (pingSampleCount < PING_SAMPLE_COUNT) pingSampleCount++;
+
+        final int[] sorted = Arrays.copyOf(pingSamples, pingSampleCount);
+        Arrays.sort(sorted);
+        ping = sorted[(pingSampleCount - 1) / 2];
+    }
     public void onClientTickEndPacket() {
         if (isClientSideActive || lastPongTime == 0) return;
 
@@ -187,6 +204,7 @@ public class TickSyncSession {
 
         engine.updateState(frameDuration, getServerTickRate(), isTickRateSyncable() && !wasPaused);
         engine.updateLatestFrameDuration(latestFrameSample);
+        engine.updatePing(ping);
 
         if (now - ignoreUntilShiftFinish < 0) return;
 
@@ -204,7 +222,7 @@ public class TickSyncSession {
             updateDebugRangeMax();
             logDebugState();
         }
-        if (isLateTickEnd) return;
+        if (isLateTickEnd || tickShiftBreaker.isBraked(System.currentTimeMillis())) return;
 
         final Integer term = engine.getSyncTerm();
         if (term != null) shiftTickDurationSlowly(term);
@@ -237,10 +255,10 @@ public class TickSyncSession {
         final int pongRange = engine.autoMarginEngine.getInstantRange();
         final int tickEndRange = engine.getTickEndRange();
 
-        LOGGER.info("[ServerSync] {}: median={}ms, margin={}ms, threshold={}ms, range={}ms, instantRange={}ms, frame={}ms, unstable={}/{}{}, "
+        LOGGER.info("[ServerSync] {}: median={}ms, margin={}ms, threshold={}ms, range={}ms, instantRange={}ms, frame={}ms, ping={}ms, unstable={}/{}{}, "
                 + "pongRange={}ms (max {}), tickEndRange={}ms (max {}), pingSendRange={}ms (max {}), diff={}ms (max {}), effectiveRange={}ms, droppedLateTickEnd={}, delays={}",
             connection.player.getScoreboardName(), engine.getMedianDelay(), engine.getPacketMargin(), engine.getThreshold(),
-            engine.autoMarginEngine.getRange(), pongRange, frameDuration,
+            engine.autoMarginEngine.getRange(), pongRange, frameDuration, ping,
             engine.getUnstableCount(), TickSyncEngine.UNSTABLE_HISTORY_SIZE, engine.isLongUnstable() ? " (resting)" : "",
             pongRange, pongRangeMax, tickEndRange, tickEndRangeMax, pingSendRange, pingSendRangeMax.getAndSet(0),
             Math.max(0, pongRange - tickEndRange), diffMax, engine.getEffectiveRange(), lateTickEndFilter.getDroppedCount(), engine.getDelays());
@@ -273,5 +291,14 @@ public class TickSyncSession {
 
         engine.onAfterShift();
         lateTickEndFilter.clear();
+        updateTickShiftBreaker();
+    }
+    private void updateTickShiftBreaker() {
+        final int brakeDuration = tickShiftBreaker.onPush(System.currentTimeMillis());
+
+        if (brakeDuration > 0 && TickSyncConfig.INSTANCE.useDebugScreen) {
+            LOGGER.info("[ServerSync] {}: {} pushes within {}s, braking for {}s",
+                connection.player.getScoreboardName(), TickShiftBreaker.PUSH_COUNT, TickShiftBreaker.PUSH_WINDOW / 1000, brakeDuration / 1000);
+        }
     }
 }
