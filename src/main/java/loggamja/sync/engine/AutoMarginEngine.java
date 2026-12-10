@@ -22,7 +22,9 @@ public class AutoMarginEngine {
     private float smoothMargin = INITIAL_MARGIN;
 
     public void onPacketArrived(int delta, int tickDuration) {
-        // delta: 직전 도착과의 간격
+        onPacketArrived(delta, delta, tickDuration);
+    }
+    public void onPacketArrived(int delta, int arrivalGap, int tickDuration) {
         if (0 < delta) {
             final int deviation = toTickDeviation(delta, tickDuration);
 
@@ -31,7 +33,7 @@ public class AutoMarginEngine {
         }
 
         // 패킷이 드물게 올 경우
-        if (delta >= tickDuration * 2) lazyCooldown = LAZY_COOLDOWN;
+        if (arrivalGap >= tickDuration * 2) lazyCooldown = LAZY_COOLDOWN;
     }
     // 간격이 틱 길이의 배수에서 얼마나 벗어났는지
     public static int toTickDeviation(int delta, int tickDuration) {

@@ -1,5 +1,5 @@
 # 모드 정보. 바깥 jar와 안쪽 jar에 같이 들어가므로 여기만 고치면 됨
-mod.version = "2.1.2"
+mod.version = "2.1.3"
 
 mod.name = "Tick Sync"
 mod.description = "서버에서 도착한 패킷과 클라이언트 틱 사이의 딜레이를 완화합니다.\nReduces the delay between server packets and client ticks."

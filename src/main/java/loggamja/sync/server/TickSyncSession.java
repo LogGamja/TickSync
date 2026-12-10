@@ -52,6 +52,7 @@ public class TickSyncSession {
     private long ignoreUntilShiftFinish = System.nanoTime();
     private long lastDebugTime;
     private long lastPongTime;
+    private long lastPongSendTime;
     private long lastTickEndTime;
 
     private final long[] fpsProbePongTimes = new long[FPS_PROBE_COUNT];
@@ -70,6 +71,8 @@ public class TickSyncSession {
     private int tickEndRangeMax;
     private int diffMax;
 
+    private final PingSendTracker pingSendTracker = new PingSendTracker();
+
     // 서버 스레드에서 기록
     private final AutoMarginEngine.PacketRangeBuffer pingSendRangeBuffer = new AutoMarginEngine.PacketRangeBuffer(AutoMarginEngine.FAST_RANGE_BUFFER_SIZE);
     private long lastPingSendTime;
@@ -81,12 +84,17 @@ public class TickSyncSession {
     }
 
     public void onClientHello(boolean isServerSide) {
-        isClientSideActive = !isServerSide;
+        final boolean isActive = !isServerSide;
+        if (isClientSideActive != isActive) pingSendTracker.clear();
+        isClientSideActive = isActive;
     }
 
     public void sendPing() {
+        final long now = System.nanoTime();
+        pingSendTracker.add(now);
+
         connection.send(new ClientboundPingPacket(PING_ID));
-        if (TickSyncConfig.INSTANCE.useDebugScreen) recordPingSendTime();
+        if (TickSyncConfig.INSTANCE.useDebugScreen) recordPingSendTime(now);
 
         final long currentTime = System.currentTimeMillis();
 
@@ -95,8 +103,7 @@ public class TickSyncSession {
             sendFpsProbePings();
         }
     }
-    private void recordPingSendTime() {
-        final long now = System.nanoTime();
+    private void recordPingSendTime(long now) {
         final int delta = (int) ((now - lastPingSendTime) / 1_000_000);
 
         if (lastPingSendTime != 0 && 0 < delta) {
@@ -153,12 +160,21 @@ public class TickSyncSession {
         frameDuration = sorted[(frameSampleCount - 1) / 2];
     }
     private void updateAutoMargin(long now) {
+        final long sendTime = pingSendTracker.poll();
+
         if (lastPongTime != 0) {
-            engine.autoMarginEngine.onPacketArrived((int) ((now - lastPongTime) / 1_000_000), engine.getTickDuration());
+            final long arrivalGap = now - lastPongTime;
+            final long gap = arrivalGap - getLatePingSendTime(sendTime); // 서버 렉으로 늦게 보낸 핑 보정
+            engine.autoMarginEngine.onPacketArrived((int) (gap / 1_000_000), (int) (arrivalGap / 1_000_000), engine.getTickDuration());
         }
 
         lastPongTime = now;
+        lastPongSendTime = sendTime;
         engine.autoMarginEngine.updateMargin();
+    }
+    private long getLatePingSendTime(long sendTime) {
+        if (sendTime == 0 || lastPongSendTime == 0) return 0;
+        return (sendTime - lastPongSendTime) - TimeUnit.MILLISECONDS.toNanos(engine.getTickDuration());
     }
     public void onClientTickEndPacket() {
         if (isClientSideActive || lastPongTime == 0) return;
