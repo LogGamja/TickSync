@@ -17,10 +17,11 @@ public class TickSyncEngine {
 
     private static final int SPIKE_THRESHOLD = 35;
     private static final int RARE_SPIKE_INTERVAL = 2_000;
+    private static final int WEIRD_SYNC_THRESHOLD_GAP = 2;
 
     private static final int UNSTABLE_RANGE = 25; // 이보다 불안정하면 보정하지 않음
     public static final int UNSTABLE_HISTORY_SIZE = 200;
-    private static final int MAX_UNSTABLE_COUNT = 20; // 최근 기록 중 이보다 많이 불안정했으면 서버는 보정하지 않음
+    private static final int MAX_UNSTABLE_COUNT = 40; // 최근 기록 중 이보다 많이 불안정했으면 서버는 보정하지 않음
 
     private static final int MIN_SYNC_FPS = 40;
     private static final int DEFAULT_MARGIN = 10;
@@ -34,6 +35,8 @@ public class TickSyncEngine {
     private final boolean[] unstableHistory = new boolean[UNSTABLE_HISTORY_SIZE]; // 서버 전용 링 버퍼
     private int unstableHistoryIndex;
     private int unstableCount;
+    // 서버 전용 | 틱 End 도착 간격의 흔들림
+    private final AutoMarginEngine.PacketRangeBuffer tickEndRangeBuffer = new AutoMarginEngine.PacketRangeBuffer(AutoMarginEngine.FAST_RANGE_BUFFER_SIZE);
 
     private final boolean isServer;
 
@@ -41,10 +44,12 @@ public class TickSyncEngine {
     private float frameDuration;
     private float serverTickRate = 20;
     private boolean isTickRateSyncable;
+    private float latestFrameDuration; // 서버 전용 | 가장 최근 FPS 측정 하나
 
     private long lastSyncTime = System.currentTimeMillis() + 4000; // 접속 직후 5초 쿨타임
     private long lastSpikeTime;
     private long lastPreviousSpikeTime;
+    private boolean isLastTermWeird;
 
     public TickSyncEngine() {
         this(false);
@@ -63,13 +68,23 @@ public class TickSyncEngine {
         this.serverTickRate = serverTickRate;
         this.isTickRateSyncable = isTickRateSyncable;
     }
+    public void updateLatestFrameDuration(float latestFrameDuration) {
+        this.latestFrameDuration = latestFrameDuration;
+    }
 
     public Integer getSyncTerm() {
         removeExpiredSamples();
 
         if (TickSyncConfig.INSTANCE.tickSyncMode == TickSyncConfig.TickSyncMode.OFF || !canSync() || System.currentTimeMillis() - lastSyncTime <= SYNC_COOLDOWN) return null;
 
-        if (isWeirdSyncOccurred()) return isRareSpike() ? null : getWeirdSyncTerm();
+        if (isWeirdSyncOccurred()) {
+            if (isRareSpike()) return null;
+            isLastTermWeird = true;
+
+            final int term = clampWeirdSyncTerm(getWeirdSyncTerm());
+            return term > 0 ? term : null;
+        }
+        isLastTermWeird = false;
         if (isTickSyncRequired()) {
             final int term = getMatchSyncTerm();
             if (term != 0) return term;
@@ -99,17 +114,40 @@ public class TickSyncEngine {
 
     public boolean canSync() {
         if (!isTickRateSyncable) return false;
-        if (frameDuration <= 0 || 1000f / frameDuration <= MIN_SYNC_FPS) return false;
-        if (isServer && isLongUnstable()) return false;
+        if (isBelowMinSyncFps(frameDuration)) return false;
+
+        if(isServer) {
+            if (isLongUnstable()) return false;
+            if (isBelowMinSyncFps(latestFrameDuration)) return false;
+        }
 
         return !isUnstableNow();
+    }
+    private boolean isBelowMinSyncFps(float duration) {
+        return duration <= 0 || 1000f / duration <= MIN_SYNC_FPS;
     }
 
     public boolean isLongUnstable() { return unstableCount > MAX_UNSTABLE_COUNT; }
     public int getUnstableCount() { return unstableCount; }
 
     private boolean isUnstableNow() {
-        return TickSyncConfig.INSTANCE.useAutoMargin && autoMarginEngine.getInstantRange() >= getUnstableRange();
+        return TickSyncConfig.INSTANCE.useAutoMargin && getEffectiveRange() >= getUnstableRange();
+    }
+    public int getEffectiveRange() {
+        final int pongRange = autoMarginEngine.getInstantRange();
+
+        if (isServer && tickEndRangeBuffer.isFull()) {
+            // 클라이언트 기준의 다운링크를 최대한 추정하기 위함
+            return Math.max(0, pongRange - tickEndRangeBuffer.getRange());
+        }
+        return pongRange;
+    }
+
+    public void addTickEndGap(int delta) {
+        if (0 < delta) tickEndRangeBuffer.add(AutoMarginEngine.toTickDeviation(delta, getTickDuration()));
+    }
+    public int getTickEndRange() {
+        return tickEndRangeBuffer.getRange();
     }
 
     private float getUnstableRange() {
@@ -124,9 +162,7 @@ public class TickSyncEngine {
         return range > applyRatio(SPIKE_THRESHOLD);
     }
     private boolean isRareSpike() {
-        final List<Integer> sorted = new ArrayList<>(packetDelayBuffer);
-        Collections.sort(sorted);
-        final int median = sorted.get(sorted.size() / 2);
+        final float median = getMedianDelay();
 
         return lastSpikeTime - lastPreviousSpikeTime > RARE_SPIKE_INTERVAL
                 && median >= applyRatio(getPacketMargin()) / 2 && median <= applyRatio(SPIKE_THRESHOLD);
@@ -135,12 +171,22 @@ public class TickSyncEngine {
         final float min = Math.min(getPacketMargin() / 2, Collections.min(packetDelayBuffer));
         return quantizeToFrame(applyRatio(getPacketMargin() - min));
     }
+    private int clampWeirdSyncTerm(int term) {
+        if (isServer) {
+            final float maxTerm = getThreshold() - WEIRD_SYNC_THRESHOLD_GAP - getMedianDelay();
+            if (term > maxTerm) return maxTerm < frameDuration ? 0 : quantizeToFrame(maxTerm);
+        }
+        return term;
+    }
+    public boolean isLastTermWeird() {
+        return isLastTermWeird;
+    }
     public int getPacketMargin() {
         return TickSyncConfig.INSTANCE.useAutoMargin ? autoMarginEngine.getMargin() : DEFAULT_MARGIN;
     }
 
     private boolean isTickSyncRequired() {
-        return packetDelayBuffer.size() >= MIN_SYNC_SAMPLES && getThreshold() < getMeanDelay();
+        return packetDelayBuffer.size() >= MIN_SYNC_SAMPLES && getThreshold() < getMedianDelay();
     }
     public int getThreshold() {
         int threshold = (int)applyRatio(getPacketMargin()) + SYNC_THRESHOLD_OFFSET;
@@ -152,12 +198,12 @@ public class TickSyncEngine {
         return Math.max(threshold, getSyncTarget() + SYNC_THRESHOLD_OFFSET);
     }
     private int getMatchSyncTerm() {
-        final int term = Math.floorMod(getSyncTarget() - getMeanDelay(), getTickDuration());
+        final int term = Math.floorMod(getSyncTarget() - Math.round(getMedianDelay()), getTickDuration());
 
-        // 기본 모드는 가속 없이 항상 늦추기
         if (TickSyncConfig.INSTANCE.useFastSync && term > getTickDuration() / 2) return term - getTickDuration();
         return term;
     }
+
     private int getSyncTarget() {
         return quantizeToFrame(applyRatio(getPacketMargin() + getMatchSyncOffset()));
     }
@@ -203,15 +249,14 @@ public class TickSyncEngine {
     public List<Integer> getDelays() {
         return packetDelayBuffer;
     }
-    public int getMeanDelay() {
-        final int size = packetDelayBuffer.size();
-        if (size == 0) return 10;
+    public float getMedianDelay() {
+        final List<Integer> sorted = new ArrayList<>(packetDelayBuffer);
+        Collections.sort(sorted);
 
-        int sum = 0;
-        for (int v : packetDelayBuffer) {
-            sum += v;
-        }
-        return sum / size;
+        final int size = sorted.size();
+        if (size == 0) return 10;
+        if (size % 2 == 1) return sorted.get(size / 2);
+        return (sorted.get(size / 2 - 1) + sorted.get(size / 2)) / 2f;
     }
 
     public void reset() {
@@ -219,6 +264,7 @@ public class TickSyncEngine {
         lastSpikeTime = 0;
         lastPreviousSpikeTime = 0;
         autoMarginEngine.reset();
+        tickEndRangeBuffer.clear();
         Arrays.fill(unstableHistory, false);
         unstableHistoryIndex = 0;
         unstableCount = 0;

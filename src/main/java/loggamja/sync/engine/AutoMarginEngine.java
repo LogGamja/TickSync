@@ -5,7 +5,7 @@ import net.minecraft.util.Mth;
 public class AutoMarginEngine {
     private static final int OUTLIER_LIMIT = 8;
     private static final int RANGE_BUFFER_SIZE = 40;
-    private static final int FAST_RANGE_BUFFER_SIZE = 10;
+    public static final int FAST_RANGE_BUFFER_SIZE = 10;
 
     private static final int INITIAL_MARGIN = 12;
     private static final int MIN_MARGIN = 6;
@@ -24,8 +24,7 @@ public class AutoMarginEngine {
     public void onPacketArrived(int delta, int tickDuration) {
         // delta: 직전 도착과의 간격
         if (0 < delta) {
-            final int halfDuration = tickDuration / 2;
-            final int deviation = (delta % tickDuration + halfDuration) % tickDuration - halfDuration;
+            final int deviation = toTickDeviation(delta, tickDuration);
 
             if (Math.abs(deviation) <= OUTLIER_LIMIT) rangeBuffer.add(deviation);
             fastRangeBuffer.add(deviation);
@@ -33,6 +32,11 @@ public class AutoMarginEngine {
 
         // 패킷이 드물게 올 경우
         if (delta >= tickDuration * 2) lazyCooldown = LAZY_COOLDOWN;
+    }
+    // 간격이 틱 길이의 배수에서 얼마나 벗어났는지
+    public static int toTickDeviation(int delta, int tickDuration) {
+        final int halfDuration = tickDuration / 2;
+        return (delta % tickDuration + halfDuration) % tickDuration - halfDuration;
     }
     public void updateMargin() {
         if (lazyCooldown > 0) lazyCooldown--;
@@ -58,15 +62,15 @@ public class AutoMarginEngine {
         lazyCooldown = 0;
     }
 
-    private static class PacketRangeBuffer {
+    public static class PacketRangeBuffer {
         private final int[] values;
         private int size;
         private int next;
 
-        PacketRangeBuffer(int capacity) {
+        public PacketRangeBuffer(int capacity) {
             values = new int[capacity];
         }
-        void add(int value) {
+        public void add(int value) {
             values[next] = value;
             next = (next + 1) % values.length;
             if (size < values.length) size++;
@@ -75,7 +79,10 @@ public class AutoMarginEngine {
             size = 0;
             next = 0;
         }
-        int getRange() {
+        public boolean isFull() {
+            return size == values.length;
+        }
+        public int getRange() {
             if (size < values.length) return INITIAL_MARGIN;
 
             int min = Integer.MAX_VALUE;

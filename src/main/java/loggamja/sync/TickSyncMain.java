@@ -136,7 +136,7 @@ public class TickSyncMain implements ClientModInitializer {
             var autoMarginEngine = engine.autoMarginEngine;
             autoMarginEngine.updateMargin();
 
-            avgPacketDelay = engine.getMeanDelay();
+            avgPacketDelay = Math.round(engine.getMedianDelay());
             packetRange = autoMarginEngine.getRange();
 
             TickSyncHUDManager.INSTANCE.updateHUD(packetRange, avgPacketDelay, engine.canSync());

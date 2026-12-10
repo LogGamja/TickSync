@@ -21,7 +21,6 @@ public class TickSyncServer implements ModInitializer {
         // 틱 End 패킷은 1.21.2부터 있음
 
         //? if >=1.21.2 {
-        // 싱글플레이·랜의 내장 서버에서도 동작함 | 세계를 나가면 비워서 다음 세계에 남지 않게 함
         TickSyncConfig.INSTANCE.load();
         ServerLifecycleEvents.SERVER_STARTING.register(startingServer -> server = startingServer);
         ServerLifecycleEvents.SERVER_STOPPED.register(stoppedServer -> server = null);
