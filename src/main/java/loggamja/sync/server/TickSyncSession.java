@@ -280,7 +280,9 @@ public class TickSyncSession {
         TIMER.schedule(() -> connection.send(ClientboundTickingStatePacket.from(TickSyncServer.server.tickRateManager())),
             duration, TimeUnit.MILLISECONDS);
 
-        ignoreUntilShiftFinish = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(duration + connection.latency());
+        // 바닐라 핑은 15초마다 갱신돼 느리므로 새로 잰 핑 사용 | 첫 측정 전엔 바닐라 핑
+        final int rtt = ping > 0 ? ping : connection.latency();
+        ignoreUntilShiftFinish = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(duration + rtt);
 
         // 디버그 로그
         if (TickSyncConfig.INSTANCE.useDebugScreen) {
