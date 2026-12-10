@@ -21,7 +21,7 @@ public class TickSyncEngine {
 
     private static final int UNSTABLE_RANGE = 25; // 이보다 불안정하면 보정하지 않음
     public static final int UNSTABLE_HISTORY_SIZE = 200;
-    private static final int MAX_UNSTABLE_COUNT = 40; // 최근 기록 중 이보다 많이 불안정했으면 서버는 보정하지 않음
+    private static final int MAX_UNSTABLE_COUNT = 30; // 최근 기록 중 이보다 많이 불안정했으면 서버는 보정하지 않음
 
     private static final int MIN_SYNC_FPS = 40;
     private static final int DEFAULT_MARGIN = 10;
