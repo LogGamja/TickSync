@@ -77,14 +77,17 @@ public class TickSyncEngine {
 
         if (TickSyncConfig.INSTANCE.tickSyncMode == TickSyncConfig.TickSyncMode.OFF || !canSync() || System.currentTimeMillis() - lastSyncTime <= SYNC_COOLDOWN) return null;
 
+        isLastTermWeird = false;
         if (isWeirdSyncOccurred()) {
             if (isRareSpike()) return null;
-            isLastTermWeird = true;
 
             final int term = clampWeirdSyncTerm(getWeirdSyncTerm());
-            return term > 0 ? term : null;
+            if (term > 0) {
+                isLastTermWeird = true;
+                return term;
+            }
+            // 상한에 막히면 일반 보정이 맡음
         }
-        isLastTermWeird = false;
         if (isTickSyncRequired()) {
             final int term = getMatchSyncTerm();
             if (term != 0) return term;
@@ -174,7 +177,7 @@ public class TickSyncEngine {
     private int clampWeirdSyncTerm(int term) {
         if (isServer) {
             final float maxTerm = getThreshold() - WEIRD_SYNC_THRESHOLD_GAP - getMedianDelay();
-            if (term > maxTerm) return maxTerm < frameDuration ? 0 : quantizeToFrame(maxTerm);
+            if (term > maxTerm) return (int)(Math.floor(maxTerm / frameDuration) * frameDuration); // 반올림하면 상한을 넘을 수 있음
         }
         return term;
     }
