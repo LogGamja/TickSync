@@ -184,7 +184,7 @@ public class TickSyncEngine {
     }
     private int clampWeirdSyncTerm(int term) {
         if (isServer) {
-            final float maxTerm = getThreshold() - WEIRD_SYNC_THRESHOLD_GAP - getMedianDelay();
+            final float maxTerm = getThreshold() - WEIRD_SYNC_THRESHOLD_GAP - getMatchDelay();
             if (term > maxTerm) return (int)(Math.floor(maxTerm / frameDuration) * frameDuration); // 반올림하면 상한을 넘을 수 있음
         }
         return term;
@@ -197,7 +197,7 @@ public class TickSyncEngine {
     }
 
     private boolean isTickSyncRequired() {
-        return packetDelayBuffer.size() >= MIN_SYNC_SAMPLES && getThreshold() < getMedianDelay();
+        return packetDelayBuffer.size() >= MIN_SYNC_SAMPLES && getThreshold() < getMatchDelay();
     }
     public int getThreshold() {
         int threshold = (int)applyRatio(getPacketMargin()) + SYNC_THRESHOLD_OFFSET;
@@ -209,7 +209,7 @@ public class TickSyncEngine {
         return Math.max(threshold, getSyncTarget() + SYNC_THRESHOLD_OFFSET);
     }
     private int getMatchSyncTerm() {
-        final int term = Math.floorMod(getSyncTarget() - Math.round(getMedianDelay()), getTickDuration());
+        final int term = Math.floorMod(getSyncTarget() - Math.round(getMatchDelay()), getTickDuration());
 
         if (TickSyncConfig.INSTANCE.useFastSync && term > getTickDuration() / 2) return term - getTickDuration();
         return term;
@@ -260,7 +260,11 @@ public class TickSyncEngine {
     public List<Integer> getDelays() {
         return packetDelayBuffer;
     }
-    public float getMedianDelay() {
+
+    public float getMatchDelay() {
+        return isServer ? getMedianDelay() : getMeanDelay();
+    }
+    private float getMedianDelay() {
         final List<Integer> sorted = new ArrayList<>(packetDelayBuffer);
         Collections.sort(sorted);
 
@@ -268,6 +272,16 @@ public class TickSyncEngine {
         if (size == 0) return 10;
         if (size % 2 == 1) return sorted.get(size / 2);
         return (sorted.get(size / 2 - 1) + sorted.get(size / 2)) / 2f;
+    }
+    private int getMeanDelay() {
+        final int size = packetDelayBuffer.size();
+        if (size == 0) return 10;
+
+        int sum = 0;
+        for (int v : packetDelayBuffer) {
+            sum += v;
+        }
+        return sum / size;
     }
 
     public void reset() {

@@ -257,7 +257,7 @@ public class TickSyncSession {
 
         LOGGER.info("[ServerSync] {}: median={}ms, margin={}ms, threshold={}ms, range={}ms, instantRange={}ms, frame={}ms, ping={}ms, unstable={}/{}{}, "
                 + "pongRange={}ms (max {}), tickEndRange={}ms (max {}), pingSendRange={}ms (max {}), diff={}ms (max {}), effectiveRange={}ms, droppedLateTickEnd={}, delays={}",
-            connection.player.getScoreboardName(), engine.getMedianDelay(), engine.getPacketMargin(), engine.getThreshold(),
+            connection.player.getScoreboardName(), engine.getMatchDelay(), engine.getPacketMargin(), engine.getThreshold(),
             engine.autoMarginEngine.getRange(), pongRange, frameDuration, ping,
             engine.getUnstableCount(), TickSyncEngine.UNSTABLE_HISTORY_SIZE, engine.isLongUnstable() ? " (resting)" : "",
             pongRange, pongRangeMax, tickEndRange, tickEndRangeMax, pingSendRange, pingSendRangeMax.getAndSet(0),
